@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Table Life",
+    "slug": "table-life",
+    "orientation": "portrait",
+    "ios": { "supportsTablet": true }
+  }
+}
