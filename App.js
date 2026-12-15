@@ -1,3 +1,7 @@
+import { useFonts } from 'expo-font';
+import { Exo2_600SemiBold } from '@expo-google-fonts/exo-2/600SemiBold';
+import { Exo2_700Bold } from '@expo-google-fonts/exo-2/700Bold';
+import { Exo2_800ExtraBold } from '@expo-google-fonts/exo-2/800ExtraBold';
 import React, { useState } from 'react';
 import { Animated, AppState, Easing, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -142,7 +146,7 @@ function CounterTile({ panel, item, size, activate, editing, scale }) {
         </Text>
       )}
       <Animated.Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1}
-        style={[styles.life, { color: foreground, width: '90%', fontSize: size * 0.57,
+        style={[styles.life, { color: foreground, width: '96%', fontSize: size * 0.8,
           includeFontPadding: false }, scale && { transform: [{ scale }] }]}>
         {item.value}
       </Animated.Text>
@@ -150,7 +154,7 @@ function CounterTile({ panel, item, size, activate, editing, scale }) {
   );
 }
 
-function Counter({ panel, item, value, change, width, height, rowHeight = 0, lifeFontSize, close }) {
+function Counter({ panel, item, value, change, width, height, rowHeight = 0, lifeFontSize, close, onLifeLayout }) {
   const [valueScale] = useState(() => new Animated.Value(1));
   const sign = Math.min(width * 0.1, height * 0.21, (height - 2 * rowHeight) * 0.65);
   if (item) {
@@ -175,7 +179,7 @@ function Counter({ panel, item, value, change, width, height, rowHeight = 0, lif
             size={sign} change={change} valueScale={valueScale} />
         ))}
       </View>
-      <Animated.Text pointerEvents="none" accessibilityLabel={value + ' life'}
+      <Animated.Text pointerEvents="none" accessibilityLabel={value + ' life'} onLayout={onLifeLayout}
         adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1}
         style={[styles.life, { color: panel.ink, fontSize: lifeFontSize, width: '32%',
           transform: [{ scale: valueScale }] }]}>{value}</Animated.Text>
@@ -198,7 +202,7 @@ function ColorPicker({ panel, title, choices, width, height, grid, onSelected })
   const showTitle = height >= rows * size + (rows + 2) * menuGap + 20;
   return (
     <View style={[styles.center, { width, paddingBottom: menuGap }]}>
-      {showTitle && <Text allowFontScaling={false} style={{ color: panel.ink, fontWeight: '700', lineHeight: 20, marginBottom: menuGap }}>
+      {showTitle && <Text allowFontScaling={false} style={{ color: panel.ink, fontFamily: 'Exo2_700Bold', lineHeight: 20, marginBottom: menuGap }}>
         {title}
       </Text>}
       <View style={[styles.grid, { width: columns * size + (columns - 1) * menuGap }]}>
@@ -280,7 +284,7 @@ function lifeSize(width, height) {
   return Math.min(156, width * 0.25, height * 0.65);
 }
 
-function Panel({ player, players, selectColor, rotate, touches, edges, monarch, dispatchMonarch }) {
+function Panel({ player, players, selectColor, rotate, touches, edges, monarch, dispatchMonarch, onLifeLayout }) {
   const count = players.length;
   const [life, setLife] = useState(40);
   const [open, setOpen] = useState(false);
@@ -439,6 +443,7 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
               ) : (
                 <>
                   <Counter panel={panel} value={life} width={width} height={height} rowHeight={rowHeight}
+                    onLifeLayout={onLifeLayout}
                     lifeFontSize={lifeFontSize} change={delta => setLife(value => value + delta)} />
                   {row(topRow, 'top')}
                   {row(bottomRow, 'bottom')}
@@ -463,7 +468,7 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
   );
 }
 
-function Table({ count, exit }) {
+function Table({ count, exit, onPlayerReady }) {
   const insets = useSafeAreaInsets();
   const [players, setPlayers] = useState(() => initialColors(count));
   const [monarch, dispatchMonarch] = React.useReducer(monarchReducer, initialMonarch);
@@ -471,8 +476,16 @@ function Table({ count, exit }) {
     setPlayers(current => assignColor(current, player, identity));
   }
   const exitRef = React.useRef(null);
+  const [exitScale] = useState(() => new Animated.Value(1));
   const [armed, setArmed] = useState(false);
-  const [touches] = useState(() => createTouches({ ref: exitRef, activate: exit, setArmed }));
+  const [touches] = useState(() => createTouches({
+    ref: exitRef,
+    activate: exit,
+    setArmed(next) {
+      if (next) pulse(exitScale);
+      setArmed(next);
+    },
+  }));
   React.useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active') touches.stopAll();
@@ -489,6 +502,7 @@ function Table({ count, exit }) {
           <View key={i} style={styles.row}>
             {row.map((rotate, j) => (
               <Panel key={j} player={count === 2 ? i : i * 2 + j} rotate={rotate}
+                onLifeLayout={onPlayerReady && (() => onPlayerReady(i, j))}
                 edges={{
                   top: i === 0 ? -insets.top : dividerWidth / 2,
                   bottom: i === layouts[count].length - 1 ? -insets.bottom : dividerWidth / 2,
@@ -500,13 +514,20 @@ function Table({ count, exit }) {
             ))}
           </View>
         ))}
-        <View ref={exitRef} collapsable={false} accessible accessibilityRole="button"
-          accessibilityLabel={armed ? 'Confirm return to main menu' : 'Return to main menu'}
-          accessibilityActions={[{ name: 'activate' }]}
-          onAccessibilityAction={touches.pressExit}
-          style={[styles.exit, count === 1 && styles.soloExit, styles.button, styles.exitButton,
-            armed && styles.exitArmed]}>
-          <Text maxFontSizeMultiplier={1.2} style={styles.label}>×</Text>
+        <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.exit,
+          { left: -insets.left, right: -insets.right }, count === 1 && styles.soloExit]}>
+          <View ref={exitRef} collapsable={false} accessible accessibilityRole="button"
+            accessibilityLabel={armed ? 'Confirm return to main menu' : 'Return to main menu'}
+            accessibilityActions={[{ name: 'activate' }]}
+            onAccessibilityAction={touches.pressExit}>
+            <Animated.View style={[styles.button, styles.exitButton, armed && styles.exitArmed,
+              { transform: [{ scale: exitScale }] }]}>
+              <View style={styles.exitIcon}>
+                <View style={[styles.exitStroke, { left: 0, top: 8, width: 20, height: 4 }]} />
+                <View style={[styles.exitStroke, { left: 8, top: 0, width: 4, height: 20 }]} />
+              </View>
+            </Animated.View>
+          </View>
         </View>
       </View>
     </SafeAreaView>
@@ -514,15 +535,54 @@ function Table({ count, exit }) {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({ Exo2_600SemiBold, Exo2_700Bold, Exo2_800ExtraBold });
   const [count, setCount] = useState(4);
-  const [playing, setPlaying] = useState(false);
+  const [screen, setScreen] = useState('home');
+  const [menuOpacity] = useState(() => new Animated.Value(1));
+  const ready = React.useRef(new Set());
+  const fading = React.useRef(false);
+
+  function fadeTo(destination) {
+    if (fading.current) return;
+    fading.current = true;
+    Animated.timing(menuOpacity, {
+      toValue: destination === 'home' ? 1 : 0,
+      duration: 110,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start(() => {
+      fading.current = false;
+      setScreen(destination);
+    });
+  }
+
+  function onPlayerReady(row, column) {
+    // Layout can fire repeatedly for the same life total.
+    if (ready.current.size >= count) return;
+    ready.current.add(row + ',' + column);
+    if (ready.current.size === count) fadeTo('playing');
+  }
+
+  function exit() {
+    ready.current.clear();
+    setScreen('returning');
+  }
+  if (!fontsLoaded && !fontError) return <View style={styles.screen} />;
+
   return (
     <SafeAreaProvider>
       <StatusBar hidden />
-      {playing ? <Table count={count} exit={() => setPlaying(false)} /> : (
-        <SafeAreaView style={styles.screen}>
-          <Home count={count} setCount={setCount} start={() => setPlaying(true)} />
-        </SafeAreaView>
+      {screen !== 'home' && (
+        <Table count={count} exit={exit} onPlayerReady={screen === 'starting' ? onPlayerReady : undefined} />
+      )}
+      {screen !== 'playing' && (
+        <Animated.View style={[StyleSheet.absoluteFill, styles.screen, { opacity: menuOpacity }]}
+          onLayout={screen === 'returning' ? () => fadeTo('home') : undefined}
+          pointerEvents={screen === 'home' ? 'auto' : 'box-only'}>
+          <SafeAreaView style={styles.screen}>
+            <Home count={count} setCount={setCount} start={() => setScreen('starting')} />
+          </SafeAreaView>
+        </Animated.View>
       )}
     </SafeAreaProvider>
   );
@@ -532,13 +592,13 @@ const ink = '#101522';
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ink },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 44, fontWeight: '800', color: 'white', marginBottom: 48 },
-  caption: { color: '#b8c5dc', fontWeight: '700', letterSpacing: 3 },
+  title: { fontSize: 44, fontFamily: 'Exo2_800ExtraBold', color: 'white', marginBottom: 48 },
+  caption: { color: '#b8c5dc', fontFamily: 'Exo2_600SemiBold', letterSpacing: 3 },
   selector: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
-  count: { width: 112, textAlign: 'center', color: 'white', fontSize: 64, fontWeight: '700' },
+  count: { width: 112, textAlign: 'center', color: 'white', fontSize: 64, fontFamily: 'Exo2_600SemiBold' },
   button: { minWidth: 48, minHeight: 44, borderRadius: 16, backgroundColor: ink,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#495369' },
-  label: { color: 'white', fontWeight: '700', fontSize: 23 },
+  label: { color: 'white', fontFamily: 'Exo2_700Bold', fontSize: 23 },
   start: { width: 208, height: 58, backgroundColor: '#95e3bc', marginTop: 16 },
   startText: { color: ink, fontSize: 20 },
   row: { flex: 1, flexDirection: 'row' },
@@ -557,13 +617,15 @@ const styles = StyleSheet.create({
     borderColor: '#495369', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   selected: { borderColor: 'white' },
   taken: { backgroundColor: '#727780', borderColor: '#727780', opacity: 0.45 },
-  optionText: { color: 'white', fontWeight: '700' },
+  optionText: { color: 'white', fontFamily: 'Exo2_700Bold' },
   check: { position: 'absolute', top: 0, right: 2, color: 'white', fontSize: 11 },
-  life: { color: ink, fontWeight: '800', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  life: { color: ink, fontFamily: 'Exo2_600SemiBold', textAlign: 'center', fontVariant: ['tabular-nums'] },
   actions: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' },
   bar: { position: 'absolute', backgroundColor: ink, borderRadius: 100 },
-  exit: { position: 'absolute', top: '50%', left: '50%', marginLeft: -exitRadius, marginTop: -exitRadius },
-  soloExit: { top: soloExitTop, marginTop: 0 },
+  exit: { alignItems: 'center', justifyContent: 'center' },
+  soloExit: { justifyContent: 'flex-start', paddingTop: soloExitTop },
+  exitIcon: { width: 20, height: 20, transform: [{ rotate: '45deg' }] },
+  exitStroke: { position: 'absolute', borderRadius: 2, backgroundColor: 'white' },
   exitButton: { width: exitRadius * 2, height: exitRadius * 2, borderRadius: exitRadius },
   exitArmed: { backgroundColor: '#c62232', borderColor: '#ff8791' },
 });
