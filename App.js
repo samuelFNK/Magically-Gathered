@@ -12,6 +12,8 @@ SplashScreen.preventAutoHideAsync().catch(console.warn);
 const { createTouches, holdDelay, repeatInterval } = require('./touches');
 const { counterRows, rowLayout, tileSize, withMonarch, counterCount, updateBlessing } = require('./counterRows');
 const { initialMonarch, monarchReducer } = require('./monarch');
+const { engines, nextValue, counterColor } = require('./counters');
+const { menuLayout } = require('./menuLayout');
 
 const { ink, lightBlue, palette, swapColor, pickerGrid } = require('./playerColors');
 const exitRadius = 24;
@@ -129,12 +131,13 @@ function Home({ count, setCount, start, active }) {
 const crown = '\u265A\uFE0E';
 const rook = '\u265C\uFE0E';
 const categories = [
-  { id: 'poison', name: 'Poison', icon: '\u2620\uFE0E' },
+  { id: 'color', name: 'Colors' },
   { id: 'commander', name: 'Commander Damage', icon: '\u265B', opponents: true },
-  { id: 'color', name: 'Color' },
+  { id: 'poison', name: 'Poison', icon: '\u2620\uFE0E', color: '#1b3912' },
   { id: 'monarch', name: 'Monarch', icon: crown },
-  { id: 'counter', name: 'Counter', icon: '\u25CF' },
   { id: 'blessing', name: "City's Blessing", icon: rook },
+  engines,
+  { id: 'counter', name: 'Counter', icon: '\u25CF' },
 ];
 
 function StatusIcon({ icon, fontSize, lineHeight, halo, armed }) {
@@ -178,7 +181,7 @@ function pulse(scale) {
   ]).start();
 }
 
-function Step({ panel, name, delta, size, change, valueScale, boxSize }) {
+function Step({ panel, name, delta, size, change, valueScale, boxSize, disabled }) {
   const [scale] = useState(() => new Animated.Value(1));
   function activate() {
     pulse(scale);
@@ -186,11 +189,11 @@ function Step({ panel, name, delta, size, change, valueScale, boxSize }) {
     change(delta);
   }
   return (
-    <Target panel={panel} repeat lifeDelta={boxSize ? undefined : delta} activate={activate}
+    <Target panel={panel} repeat disabled={disabled} lifeDelta={boxSize ? undefined : delta} activate={activate}
       style={boxSize ? [styles.counter, { width: boxSize, height: boxSize }] : styles.center}
       label={(delta < 0 ? 'Decrease ' : 'Increase ') + name}>
       <Animated.View pointerEvents="none" style={{
-        width: size * 1.8, height: size * 1.8, transform: [{ scale }],
+        width: size * 1.8, height: size * 1.8, transform: [{ scale }], opacity: disabled ? 0.35 : 1,
       }}>
         <Text allowFontScaling={false} style={[styles.sign, typeface(), panel.ink === '#ffffff' && styles.halo,
           { fontSize: size * 1.6, lineHeight: size * 1.8 }]}>
@@ -212,20 +215,20 @@ function PlayerIndicator({ color, size }) {
 
 function CounterTile({ panel, item, size, activate, editing, scale }) {
   const identity = item.identity ?? panel.players[item.opponent];
-  const poison = item.id === 'poison';
+  const round = item.opponent == null;
   const action = editing ? 'Return to life' : 'Edit';
   return (
     <Target panel={panel} label={action + ', ' + item.name + ', ' + item.value} activate={activate}
-      style={[styles.counter, { width: size, height: size, borderRadius: poison || item.identity ? size / 2 : size / 3,
-        backgroundColor: poison ? '#1b3912' : identity?.color ?? '#fff9e9', borderColor: 'black', borderWidth: 0.75 }]}>
-      {!identity && (
-        <Text allowFontScaling={false} style={[styles.skull,
+      style={[styles.counter, { width: size, height: size, borderRadius: round ? size / 2 : size / 3,
+        backgroundColor: counterColor(item) ?? identity?.color ?? '#fff9e9', borderColor: 'black', borderWidth: 0.75 }]}>
+      {item.icon && (
+        <Text allowFontScaling={false} style={[styles.counterIcon,
           { fontSize: size * 0.85, lineHeight: size }]}>
           {item.icon}
         </Text>
       )}
       <Animated.Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1}
-        style={[styles.life, typeface(), (poison || identity?.foreground === '#ffffff') && styles.halo,
+        style={[styles.life, typeface(), (!!item.icon || identity?.foreground === '#ffffff') && styles.halo,
           { width: '96%', fontSize: size * 0.8,
           includeFontPadding: false }, scale && { transform: [{ scale }] }]}>
         {item.value}
@@ -241,6 +244,7 @@ function Counter({ panel, item, value, change, width, height, rowHeight = 0, lif
     const boxSize = Math.min(width * 0.3, height * 0.6, 180);
     const step = delta => (
       <Step panel={panel} name={item.name} delta={delta} boxSize={boxSize}
+        disabled={nextValue(item, delta) === item.value}
         size={Math.min(sign, boxSize * 0.45)} change={change} valueScale={valueScale} />
     );
     return (
@@ -304,7 +308,7 @@ function ColorPicker({ panel, title, choices, width, height, grid, onSelected })
   );
 }
 
-function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, width, height }) {
+function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, width, height, layout, offset }) {
   const { player, players } = panel;
   if (picker) {
     function counterChoice(item) {
@@ -331,10 +335,7 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
       grid={pickerGrid(width, height, menuGap)} onSelected={() => setPicker(null)} />;
   }
 
-  const rows = Math.ceil(categories.length / 2);
-  const contentWidth = width - 2 * menuGap;
-  const cellWidth = (contentWidth - menuGap) / 2;
-  const cellHeight = Math.min(80, (height - (rows + 1) * menuGap) / rows);
+  const { rows, columns, contentWidth, cellWidth, cellHeight } = layout;
   const fontSize = Math.min(24, cellHeight * 0.36, cellWidth * 0.53);
 
   function option(item) {
@@ -371,11 +372,17 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
     );
   }
 
-  return Array.from({ length: rows }, (_, index) => (
-    <View key={index} style={[styles.rowOptions, { width: contentWidth }]}>
-      {categories.slice(index * 2, index * 2 + 2).map(option)}
+  return (
+    <View style={{ width, height: height - menuGap, alignItems: 'center' }}>
+      <View style={{ top: -offset, gap: menuGap, width: contentWidth }}>
+        {Array.from({ length: rows }, (_, index) => (
+          <View key={index} style={styles.rowOptions}>
+            {categories.slice(index * columns, (index + 1) * columns).map(option)}
+          </View>
+        ))}
+      </View>
     </View>
-  ));
+  );
 }
 
 // Reserve the visible digits and a small gap, excluding the font's line padding.
@@ -384,14 +391,16 @@ function lifeSize(width, height) {
   return Math.min(156, width * 0.25, height * 0.65);
 }
 
-function Panel({ player, players, slots, selectColor, rotate, touches, edges, monarch, dispatchMonarch, onLifeLayout }) {
+function Panel({ player, players, slots, selectColor, rotate, touches, edges, monarch, dispatchMonarch, onLifeLayout, table }) {
   const count = players.length;
   const [life, setLife] = useState(40);
   const [open, setOpen] = useState(false);
   const [picker, setPicker] = useState(null);
+  const [menuOffset, setMenuOffset] = useState(0);
   const [progress] = useState(() => new Animated.Value(0));
   const busy = React.useRef(false);
   const [counters, setCounters] = useState({});
+  const [blessingScale] = useState(() => new Animated.Value(1));
   const blessingAction = action => setCounters(previous => updateBlessing(previous, action));
   const cancelBlessing = counters.blessing?.armed ? () => blessingAction('cancel') : undefined;
   const [editing, setEditing] = useState(null);
@@ -448,7 +457,10 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start(({ finished }) => {
-      if (finished) setOpen(next);
+      if (finished) {
+        setOpen(next);
+        if (!next) setMenuOffset(0);
+      }
       busy.current = false;
     });
   }
@@ -465,6 +477,9 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
   const sideInset = cornerExit ? diagonalInset : 0;
   const menuInset = count === 1 ? soloExitTop + centeredInset + exitRadius
     : facesExit ? centeredInset : sideInset;
+  const layout = menuLayout(table, width - sideInset, height - menuInset,
+    categories.length, menuGap, dividerWidth, centeredInset);
+  const offset = Math.min(layout.limit, menuOffset);
   const spaceAboveLife = (height - lifeSize(width, height) * digitSpace) / 2;
   // Compact the optional rows first, keeping their controls usable on small screens.
   const rowHeight = items.length
@@ -489,7 +504,9 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
     setCounters(previous => {
       const current = previous[editing];
       if (!current) return previous;
-      return { ...previous, [editing]: { ...current, value: current.value + delta } };
+      const value = nextValue(current, delta);
+      if (value === current.value) return previous;
+      return { ...previous, [editing]: { ...current, value } };
     });
   }
 
@@ -510,9 +527,14 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
         ) : item.id === 'blessing' ? (
           <Target key={item.id} panel={panel} blessing
             label={item.armed ? "Remove City's Blessing" : "City's Blessing, tap twice to remove"}
-            activate={() => blessingAction('press')}
+            activate={() => {
+              if (!item.armed) pulse(blessingScale);
+              blessingAction('press');
+            }}
             style={[styles.counter, { width: layout.height, height: layout.height }]}>
-            <StatusIcon icon={rook} fontSize={symbolSize} lineHeight={layout.height} halo={panel.ink === '#ffffff'} armed={item.armed} />
+            <Animated.View style={{ transform: [{ scale: blessingScale }] }}>
+              <StatusIcon icon={rook} fontSize={symbolSize} lineHeight={layout.height} halo={panel.ink === '#ffffff'} armed={item.armed} />
+            </Animated.View>
           </Target>
         ) : (
           <CounterTile key={item.id} panel={panel} item={item} size={symbolSize}
@@ -528,6 +550,8 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
         if (node) touches.panels.set(player, {
           node, player, rotate, open, width, height, busy, settle, cancelBlessing, closeEditor: edited ? closeEditor : null,
           page: open ? menuPage : lifePage,
+          scroll: open && !picker && layout.limit > 0
+            ? { offset, limit: layout.limit, set: setMenuOffset } : null,
           dismissPicker: choosing ? () => monarchAction('dismiss') : open && picker ? () => setPicker(null) : null,
           slide: value => progress.setValue(value),
         });
@@ -569,7 +593,7 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
             }]}
               accessibilityElementsHidden={!open}
               importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
-              <Menu panel={{ ...panel, active: open }} picker={picker} setPicker={setPicker}
+              <Menu panel={{ ...panel, active: open }} picker={picker} setPicker={setPicker} layout={layout} offset={offset}
                 selectColor={selectColor} counters={counters}
                 toggle={toggle} full={counterCount(counters) >= capacity} width={width - sideInset} height={height - menuInset} />
             </View>
@@ -582,6 +606,7 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
 
 function Table({ count, exit, onPlayerReady }) {
   const insets = useSafeAreaInsets();
+  const [table, setTable] = useState(null);
   const [slots, setSlots] = useState(palette);
   const players = slots.slice(0, count);
   const [monarch, dispatchMonarch] = React.useReducer(monarchReducer, initialMonarch);
@@ -610,11 +635,11 @@ function Table({ count, exit, onPlayerReady }) {
   }, [touches]);
   return (
     <SafeAreaView style={styles.screen} pointerEvents="box-only" {...touches.handlers}>
-      <View style={styles.screen}>
-        {layouts[count].map((row, i) => (
+      <View style={styles.screen} onLayout={event => setTable(event.nativeEvent.layout)}>
+        {table && layouts[count].map((row, i) => (
           <View key={i} style={styles.row}>
             {row.map((rotate, j) => (
-              <Panel key={j} player={count === 2 ? i : i * 2 + j} rotate={rotate}
+              <Panel key={j} table={table} player={count === 2 ? i : i * 2 + j} rotate={rotate}
                 onLifeLayout={onPlayerReady && (() => onPlayerReady(i, j))}
                 edges={{
                   top: i === 0 ? -insets.top : dividerWidth / 2,
@@ -715,13 +740,13 @@ const styles = StyleSheet.create({
   shade: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.15)' },
   controls: { position: 'absolute', overflow: 'hidden' },
   page: { alignItems: 'center', justifyContent: 'center' },
-  menu: { justifyContent: 'flex-start', gap: menuGap },
+  menu: { justifyContent: 'flex-start', gap: menuGap, overflow: 'hidden' },
   counter: { alignItems: 'center', justifyContent: 'center' },
   editor: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
   symbolRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: menuGap },
   rowOptions: { flexDirection: 'row', gap: menuGap },
-  skull: { position: 'absolute', color: 'black', opacity: 0.75, includeFontPadding: false },
+  counterIcon: { position: 'absolute', color: 'black', opacity: 0.75, includeFontPadding: false },
   option: { borderRadius: optionRadius, backgroundColor: ink, borderWidth: 2,
     borderColor: '#495369', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   selected: { borderColor: 'white' },

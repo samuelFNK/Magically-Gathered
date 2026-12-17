@@ -40,6 +40,124 @@ test('only another control in the same seat cancels blessing removal', () => {
   assert.equal(local.panel.taps, 2);
 });
 
+test('a scrolled menu button remains tappable up to the seat edge', () => {
+  const touches = createTouches();
+  const { panel, point } = seat(touches, 0, '0deg', true);
+  panel.scroll = { offset: 30, limit: 100, set() {} };
+  touches.targets.get(0).node.measureLayout = (_, hit) => hit(0, -20, 100, 25);
+  touches.start(point(0, -49));
+  touches.end(point(0, -49));
+  assert.equal(panel.taps, 1);
+});
+
+test('a flick coasts, a touch brakes without selecting, and a pause stops momentum', t => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  let frame;
+  const touches = createTouches(null, {
+    requestAnimationFrame(callback) { frame = callback; return 1; },
+    cancelAnimationFrame() { frame = null; },
+  });
+  const { panel, point } = seat(touches, 0, '0deg', true);
+  let offset = 0;
+  function flick(pause) {
+    panel.scroll = { offset, limit: 600, set: value => { offset = value; } };
+    touches.start(point());
+    now += 40;
+    touches.move(point(0, -40));
+    now += pause;
+    touches.end(point(0, -40));
+  }
+  flick(0);
+  assert.equal(offset, 40);
+  now += 50;
+  frame();
+  assert.ok(offset > 40);
+  touches.start(point());
+  touches.end(point());
+  assert.equal(frame, null);
+  assert.equal(panel.taps, 0);
+  const before = offset;
+  flick(100);
+  assert.equal(offset, before + 40);
+  assert.equal(frame, null);
+  flick(0);
+  now += 700;
+  frame();
+  assert.ok(Math.abs(offset - (before + 400)) < 0.001);
+  panel.scroll = { ...panel.scroll, offset: 60 };
+  touches.start(point());
+  now += 40;
+  touches.end(point(0, 40));
+  now += 100;
+  frame();
+  assert.equal(offset, 0);
+  assert.equal(panel.open, true);
+
+  // A gentle drag with a brief pause at release still coasts.
+  panel.scroll = { ...panel.scroll, offset: 0 };
+  touches.start(point());
+  now += 120;
+  touches.move(point(0, -18));
+  now += 40;
+  touches.end(point(0, -18));
+  now += 100;
+  frame();
+  assert.ok(offset > 18 && offset < 45);
+});
+
+test('one hard swipe reaches the bottom of a long menu with a smooth slowdown', t => {
+  let now = 0;
+  let frame;
+  t.mock.method(Date, 'now', () => now);
+  const touches = createTouches(null, {
+    requestAnimationFrame(callback) { frame = callback; return 1; },
+  });
+  const { panel, point } = seat(touches, 0, '0deg', true);
+  let offset = 0;
+  panel.scroll = { offset, limit: 510, set: value => { offset = value; } };
+  touches.start(point(0, 40));
+  now += 50;
+  touches.end(point(0, -40));
+  let lastStep = Infinity;
+  while (offset < 510 && now < 850) {
+    const previous = offset;
+    now += 50;
+    frame();
+    assert.ok(offset > previous && offset - previous < lastStep);
+    lastStep = offset - previous;
+  }
+  assert.equal(offset, 510);
+  assert.equal(panel.open, true);
+});
+
+test('scrolling to the top requires a separate swipe to close at every seat rotation', t => {
+  t.mock.method(Date, 'now', () => 0);
+  for (const [rotate, x, y] of [['0deg', 0, 1], ['180deg', 0, -1], ['90deg', -1, 0], ['-90deg', 1, 0]]) {
+    const touches = createTouches();
+    const { panel, point } = seat(touches, 0, rotate, true);
+    let offset = 0;
+    function drag(...distances) {
+      panel.scroll = { offset, limit: 70, set: value => { offset = value; } };
+      touches.start(point());
+      for (const d of distances) touches.move(point(x * d, y * d));
+      const end = distances.at(-1);
+      touches.end(point(x * end, y * end));
+      assert.equal(panel.busy.current, false);
+    }
+    drag(-100);
+    assert.equal(offset, 70);
+    drag(30, 15);
+    assert.equal(offset, 55);
+    drag(70, 120);
+    assert.equal(offset, 0);
+    assert.equal(panel.open, true);
+    drag(45);
+    assert.equal(panel.open, false);
+    assert.equal(panel.taps, 0);
+  }
+});
+
 test('opponent buttons include all edges and corners on each rotated page', () => {
   for (const rotate of ['0deg', '180deg', '90deg', '-90deg']) {
     const touches = createTouches();
