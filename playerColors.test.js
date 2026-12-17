@@ -1,6 +1,19 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { ink, palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
+const { ink, palette, initialColors, assignColor, swapColor, pickerGrid } = require('./playerColors');
+
+test('counter slots follow repeated swaps and reject competing player claims', () => {
+  for (let count = 1; count <= 6; count++) {
+    const changed = swapColor(palette, count, 0, palette[8]);
+    assert.equal(changed[0], palette[8]);
+    assert.equal(changed[8], palette[0]);
+    assert.equal(swapColor(changed, count, count - 1, palette[8]), changed);
+    const next = swapColor(changed, count, count - 1, palette[0]);
+    assert.equal(next[8], changed[count - 1]);
+    assert.equal(new Set(next).size, palette.length);
+    assert.deepEqual(next.slice(count, 8), palette.slice(count, 8));
+  }
+});
 
 test('picker titles have at least 7:1 contrast against player colors', () => {
   function luminance(hex) {
@@ -18,7 +31,7 @@ test('picker titles have at least 7:1 contrast against player colors', () => {
   }
 });
 
-test('menu color grids fit all nine options on compact and tall seats', () => {
+test('menu color grids fit all ten options on compact and tall seats', () => {
   for (const [width, height, expected] of [[250, 150, 5], [390, 180, 5], [340, 360, 3], [760, 920, 3]]) {
     const { columns, size } = pickerGrid(width, height, 6);
     const rows = Math.ceil(palette.length / columns);
@@ -29,10 +42,11 @@ test('menu color grids fit all nine options on compact and tall seats', () => {
   }
 });
 
-test('all table sizes use the nine-color palette with Purple in seat six', () => {
+test('all table sizes use the ten-color palette with Purple in seat six', () => {
   assert.deepEqual(palette.map(p => p.name),
-    ['White', 'Emerald', 'Black', 'Red', 'Blue', 'Purple', 'Pink', 'Gold', 'Oak Brown']);
-  assert.equal(new Set(palette.map(p => p.color)).size, 9);
+    ['White', 'Emerald', 'Black', 'Red', 'Blue', 'Purple', 'Pink', 'Gold', 'Oak Brown', 'Light Blue']);
+  assert.equal(palette[9].color, '#b8c5dc');
+  assert.equal(new Set(palette.map(p => p.color)).size, 10);
   for (let count = 1; count <= 6; count++) {
     const players = initialColors(count);
     assert.equal(new Set(players.map(p => p.color)).size, count);

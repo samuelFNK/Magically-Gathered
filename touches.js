@@ -133,9 +133,9 @@ function createTouches(exit) {
       function repeat() {
         touch.held = true;
         target.activate();
-        touch.timer = setTimeout(repeat, 100);
+        touch.timer = setTimeout(repeat, repeatInterval);
       }
-      touch.timer = setTimeout(repeat, 350);
+      touch.timer = setTimeout(repeat, holdDelay);
     }
   }
 
@@ -202,4 +202,6 @@ function createTouches(exit) {
   return { panels, targets, handlers, start, move, end, cancel, cancelPlayer, stopAll, pressExit, disarmExit };
 }
 
-module.exports = { createTouches };
+const holdDelay = 350;
+const repeatInterval = 100;
+module.exports = { createTouches, holdDelay, repeatInterval };

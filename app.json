@@ -1,8 +1,20 @@
 {
   "expo": {
-    "name": "Table Life",
-    "slug": "table-life",
+    "name": "GATHERED",
+    "slug": "gathered",
     "orientation": "portrait",
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#101522",
+          "image": "./assets/splash.png",
+          "imageWidth": 284,
+          "resizeMode": "contain",
+          "android": { "imageWidth": 184 }
+        }
+      ]
+    ],
     "ios": { "supportsTablet": true }
   }
 }

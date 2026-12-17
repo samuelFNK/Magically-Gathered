@@ -165,7 +165,7 @@ test('four seats select colors in one batch or staggered, in either release orde
       if (reverse) taps.reverse();
       if (batched) onTouchEnd(event(...taps));
       else taps.forEach(tap => onTouchEnd(event(tap)));
-      assert.deepEqual(players, palette.slice(5));
+      assert.deepEqual(players, palette.slice(5, 9));
     }
   }
 });

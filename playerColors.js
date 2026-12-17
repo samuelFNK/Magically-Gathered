@@ -1,4 +1,5 @@
 const ink = '#101522';
+const lightBlue = '#b8c5dc';
 const palette = [
   { name: 'White', color: '#fff9e9' },
   { name: 'Emerald', color: '#095844', foreground: '#ffffff' },
@@ -9,6 +10,7 @@ const palette = [
   { name: 'Pink', color: '#df95af' },
   { name: 'Gold', color: '#cda632' },
   { name: 'Oak Brown', color: '#533526', foreground: '#ffffff' },
+  { name: 'Light Blue', color: lightBlue },
 ];
 
 function initialColors(count) {
@@ -21,8 +23,17 @@ function assignColor(players, player, identity) {
   return players.map((current, i) => i === player ? identity : current);
 }
 
-// Size both menu pickers against the full palette so switching between
-// Color and Commander Damage never changes the button size.
+// Player seats occupy the first slots. Counters keep their slot across swaps.
+function swapColor(slots, count, player, identity) {
+  const target = slots.indexOf(identity);
+  if (target < count) return slots;
+  const next = slots.slice();
+  next[target] = slots[player];
+  next[player] = identity;
+  return next;
+}
+
+// Keep button sizes consistent across all pickers.
 function pickerGrid(width, height, gap) {
   const fit = columns => {
     const rows = Math.ceil(palette.length / columns);
@@ -36,4 +47,4 @@ function pickerGrid(width, height, gap) {
   return wide.size > square.size || (wide.size === square.size && width > height) ? wide : square;
 }
 
-module.exports = { ink, palette, initialColors, assignColor, pickerGrid };
+module.exports = { ink, lightBlue, palette, initialColors, assignColor, swapColor, pickerGrid };

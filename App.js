@@ -1,4 +1,5 @@
 import { isLoaded, useFonts } from 'expo-font';
+import * as SplashScreen from 'expo-splash-screen';
 import { CinzelDecorative_400Regular } from '@expo-google-fonts/cinzel-decorative/400Regular';
 import { CinzelDecorative_700Bold } from '@expo-google-fonts/cinzel-decorative/700Bold';
 import { CinzelDecorative_900Black } from '@expo-google-fonts/cinzel-decorative/900Black';
@@ -6,11 +7,13 @@ import React, { useState } from 'react';
 import { Animated, AppState, Easing, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const { createTouches } = require('./touches');
+SplashScreen.preventAutoHideAsync().catch(console.warn);
+
+const { createTouches, holdDelay, repeatInterval } = require('./touches');
 const { counterRows, rowLayout, tileSize, withMonarch, counterCount } = require('./counterRows');
 const { initialMonarch, monarchReducer } = require('./monarch');
 
-const { ink, palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
+const { ink, lightBlue, palette, swapColor, pickerGrid } = require('./playerColors');
 const exitRadius = 24;
 const soloExitTop = 4;
 const dividerWidth = 4;
@@ -62,11 +65,36 @@ function ColorIcon({ size }) {
 }
 
 function Button({ label, onPress, disabled, style, textStyle, step }) {
+  const timer = React.useRef(null);
+  const stop = React.useCallback(() => {
+    clearInterval(timer.current);
+    timer.current = null;
+  }, []);
+  React.useLayoutEffect(() => {
+    if (!step || disabled) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') stop();
+    });
+    return () => {
+      subscription.remove();
+      stop();
+    };
+  }, [step, disabled, stop]);
+
+  function repeat() {
+    stop();
+    timer.current = setInterval(onPress, repeatInterval);
+    onPress();
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
+      delayLongPress={holdDelay}
+      onLongPress={step ? repeat : undefined}
+      onPressOut={step ? stop : undefined}
       onPress={onPress}
       style={({ pressed }) => [styles.button, style, { opacity: disabled ? 0.3 : pressed ? 0.65 : 1 }]}>
       {step ? (
@@ -79,19 +107,19 @@ function Button({ label, onPress, disabled, style, textStyle, step }) {
   );
 }
 
-function Home({ count, setCount, start }) {
+function Home({ count, setCount, start, active }) {
   return (
     <View style={styles.center}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, typeface('CinzelDecorative_900Black')]}>Table Life</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, typeface('CinzelDecorative_900Black')]}>GATHERED</Text>
       <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.caption, typeface()]}>PLAYERS</Text>
       <View style={styles.selector}>
-        <Button label="Fewer players" step={-1} disabled={count === 1}
+        <Button label="Fewer players" step={-1} disabled={!active || count === 1}
           onPress={() => setCount(n => Math.max(1, n - 1))} />
         <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.count, typeface()]}>{count}</Text>
-        <Button label="More players" step={1} disabled={count === 6}
+        <Button label="More players" step={1} disabled={!active || count === 6}
           onPress={() => setCount(n => Math.min(6, n + 1))} />
       </View>
-      <Button label="Start" style={styles.start} textStyle={styles.startText} onPress={start} />
+      <Button label="START" style={styles.start} textStyle={styles.startText} onPress={start} />
     </View>
   );
 }
@@ -102,6 +130,7 @@ const categories = [
   { id: 'commander', name: 'Commander Damage', icon: '\u265B', opponents: true },
   { id: 'color', name: 'Color' },
   { id: 'monarch', name: 'Monarch', icon: crown },
+  { id: 'counter', name: 'Counter', icon: '\u25CF' },
 ];
 
 function Target({ panel, label, activate, repeat, lifeDelta, disabled, selected, style, children }) {
@@ -169,12 +198,12 @@ function PlayerIndicator({ color, size }) {
 }
 
 function CounterTile({ panel, item, size, activate, editing, scale }) {
-  const identity = panel.players[item.opponent];
+  const identity = item.identity ?? panel.players[item.opponent];
   const poison = item.id === 'poison';
   const action = editing ? 'Return to life' : 'Edit';
   return (
     <Target panel={panel} label={action + ', ' + item.name + ', ' + item.value} activate={activate}
-      style={[styles.counter, { width: size, height: size, borderRadius: poison ? size / 2 : size / 3,
+      style={[styles.counter, { width: size, height: size, borderRadius: poison || item.identity ? size / 2 : size / 3,
         backgroundColor: poison ? '#1b3912' : identity?.color ?? '#fff9e9', borderColor: 'black', borderWidth: 0.75 }]}>
       {!identity && (
         <Text allowFontScaling={false} style={[styles.skull,
@@ -265,11 +294,21 @@ function ColorPicker({ panel, title, choices, width, height, grid, onSelected })
 function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, width, height }) {
   const { player, players } = panel;
   if (picker) {
-    const choices = picker.opponents ? opponentChoices(panel, i => {
-      const item = { id: picker.id + ':' + i, name: picker.name + ' from Player ' + (i + 1), opponent: i };
+    function counterChoice(item) {
       const selected = !!counters[item.id];
       return { selected, disabled: full && !selected, activate: () => toggle(item) };
-    }) : palette.map(identity => ({
+    }
+    let choices;
+    if (picker.opponents) {
+      choices = opponentChoices(panel, i => counterChoice({
+        id: picker.id + ':' + i, name: picker.name + ' from Player ' + (i + 1), opponent: i,
+      }));
+    } else if (picker.id === 'counter') {
+      choices = palette.filter(identity => !players.includes(identity)).map(identity => {
+        const slot = panel.slots.indexOf(identity);
+        return { color: identity.color, label: identity.name, ...counterChoice({ id: 'counter:' + slot, slot }) };
+      });
+    } else choices = palette.map(identity => ({
       color: identity.color, label: identity.name,
       selected: players[player] === identity,
       disabled: players[player] !== identity && players.includes(identity),
@@ -286,9 +325,12 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
   const fontSize = Math.min(24, cellHeight * 0.36, cellWidth * 0.53);
 
   function option(item) {
-    const group = item.opponents || item.id === 'color';
+    const counterGroup = item.opponents || item.id === 'counter';
+    const group = counterGroup || item.id === 'color';
     const monarch = item.id === 'monarch';
-    const selected = monarch ? panel.isMonarch : !!counters[item.id];
+    const selected = counterGroup
+      ? Object.keys(counters).some(id => id.startsWith(item.id + ':'))
+      : monarch ? panel.isMonarch : !!counters[item.id];
     const disabled = group ? !!item.opponents && players.length === 1 : !monarch && full && !selected;
     function activate() {
       if (monarch) panel.monarchAction('toggle');
@@ -326,7 +368,7 @@ function lifeSize(width, height) {
   return Math.min(156, width * 0.25, height * 0.65);
 }
 
-function Panel({ player, players, selectColor, rotate, touches, edges, monarch, dispatchMonarch, onLifeLayout }) {
+function Panel({ player, players, slots, selectColor, rotate, touches, edges, monarch, dispatchMonarch, onLifeLayout }) {
   const count = players.length;
   const [life, setLife] = useState(40);
   const [open, setOpen] = useState(false);
@@ -335,7 +377,12 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
   const busy = React.useRef(false);
   const [counters, setCounters] = useState({});
   const [editing, setEditing] = useState(null);
-  const edited = counters[editing];
+  const items = Object.values(counters).map(item => {
+    if (item.slot == null) return item;
+    const identity = slots[item.slot];
+    return { ...item, identity, name: identity.name + ' Counter' };
+  });
+  const edited = items.find(item => item.id === editing);
   const closeEditor = () => setEditing(null);
   React.useLayoutEffect(() => {
     touches.cancelPlayer(player);
@@ -352,7 +399,7 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
   }, [isMonarch]);
   const choosing = isMonarch && monarch.choosing && !open;
   const monarchAction = (type, recipient) => dispatchMonarch({ type, player, recipient });
-  const panel = { player, players, touches, active: !open, ink: players[player].foreground || ink,
+  const panel = { player, players, slots, touches, active: !open, ink: players[player].foreground || ink,
     isMonarch, monarchAction };
   const translateY = React.useMemo(() => progress.interpolate({
     inputRange: [0, 1], outputRange: [0, -height],
@@ -390,7 +437,6 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
   // Allow the first three counters to share a row even on narrow seats.
   const perRow = Math.max(3, Math.floor(width / 96));
   const capacity = perRow * 2;
-  const items = Object.values(counters);
   const [topRow, bottomRow] = counterRows(items);
   // The center button overlaps the player's local top edge at these seats.
   const facesExit = count === 2 || (count === 3 && player === 2) ||
@@ -512,10 +558,11 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
 
 function Table({ count, exit, onPlayerReady }) {
   const insets = useSafeAreaInsets();
-  const [players, setPlayers] = useState(() => initialColors(count));
+  const [slots, setSlots] = useState(palette);
+  const players = slots.slice(0, count);
   const [monarch, dispatchMonarch] = React.useReducer(monarchReducer, initialMonarch);
   function selectColor(player, identity) {
-    setPlayers(current => assignColor(current, player, identity));
+    setSlots(current => swapColor(current, count, player, identity));
   }
   const exitRef = React.useRef(null);
   const [exitScale] = useState(() => new Animated.Value(1));
@@ -551,7 +598,7 @@ function Table({ count, exit, onPlayerReady }) {
                   left: j === 0 ? -insets.left : dividerWidth / 2,
                   right: j === row.length - 1 ? -insets.right : dividerWidth / 2,
                 }}
-                players={players} selectColor={selectColor} touches={touches}
+                players={players} slots={slots} selectColor={selectColor} touches={touches}
                 monarch={monarch} dispatchMonarch={dispatchMonarch} />
             ))}
           </View>
@@ -606,7 +653,7 @@ export default function App() {
     ready.current.clear();
     setScreen('returning');
   }
-  if (!fontsLoaded && !fontError) return <View style={styles.screen} />;
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <SafeAreaProvider>
@@ -616,10 +663,10 @@ export default function App() {
       )}
       {screen !== 'playing' && (
         <Animated.View style={[StyleSheet.absoluteFill, styles.screen, { opacity: menuOpacity }]}
-          onLayout={screen === 'returning' ? () => fadeTo('home') : undefined}
+          onLayout={screen === 'returning' ? () => fadeTo('home') : () => SplashScreen.hide()}
           pointerEvents={screen === 'home' ? 'auto' : 'box-only'}>
           <SafeAreaView style={styles.screen}>
-            <Home count={count} setCount={setCount} start={() => setScreen('starting')} />
+            <Home active={screen === 'home'} count={count} setCount={setCount} start={() => setScreen('starting')} />
           </SafeAreaView>
         </Animated.View>
       )}
@@ -631,7 +678,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ink },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   title: { maxWidth: '92%', fontSize: 44, color: 'white', marginBottom: 48 },
-  caption: { color: '#b8c5dc', letterSpacing: 3 },
+  caption: { color: lightBlue, letterSpacing: 3 },
   selector: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
   count: { width: 112, textAlign: 'center', color: 'white', fontSize: 64 },
   button: { minWidth: 48, minHeight: 44, borderRadius: 16, backgroundColor: ink,
