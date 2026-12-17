@@ -2,7 +2,32 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { initialMonarch, monarchReducer } = require('./monarch');
 const { createTouches } = require('./touches');
-const { counterRows, tileSize, withMonarch, counterCount } = require('./counterRows');
+const { counterRows, tileSize, withMonarch, counterCount, updateBlessing } = require('./counterRows');
+
+test('blessing and monarch occupy opposite rows in activation order', () => {
+  const counters = { poison: { id: 'poison', value: 3 } };
+  const blessed = updateBlessing(counters, 'toggle');
+  const crowned = withMonarch(counters, true);
+  for (const [both, first, second] of [
+    [withMonarch(blessed, true), 'blessing', 'monarch'],
+    [updateBlessing(crowned, 'toggle'), 'monarch', 'blessing'],
+  ]) {
+    const [top, bottom] = counterRows(Object.values(both));
+    assert.equal(top[0].id, first);
+    assert.equal(bottom[0].id, second);
+    assert.equal(counterCount(both), 1);
+    assert.deepEqual(withMonarch(both, false), blessed);
+    assert.deepEqual(updateBlessing(both, 'toggle'), crowned);
+  }
+});
+
+test('blessing requires two uninterrupted presses to remove from the life screen', () => {
+  const blessed = updateBlessing({}, 'toggle');
+  const armed = updateBlessing(blessed, 'press');
+  assert.equal(armed.blessing.armed, true);
+  assert.deepEqual(updateBlessing(armed, 'cancel'), blessed);
+  assert.deepEqual(updateBlessing(armed, 'press'), {});
+});
 
 test('Monarch joins the current row order and leaves numeric values and sizing intact', () => {
   const counters = { poison: { id: 'poison', value: 7 }, a: { id: 'a', value: 3 } };

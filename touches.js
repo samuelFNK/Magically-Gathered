@@ -123,6 +123,7 @@ function createTouches(exit) {
     });
     if (!panel || panel.busy.current) return;
     const target = targetAt(targets, panel, bounds, x, y);
+    if (!target?.blessing) panel.cancelBlessing?.();
     if (panel.dismissPicker && !target) {
       panel.dismissPicker();
       return;
@@ -165,6 +166,7 @@ function createTouches(exit) {
     const travel = open ? down : -down;
     if (!touch.sliding) {
       if (travel <= across * 1.25) return;
+      if (touch.target?.blessing) touch.panel.cancelBlessing?.();
       busy.current = true;
       touch.sliding = true;
       cancelPlayer(player, id);

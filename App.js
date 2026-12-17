@@ -10,7 +10,7 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 SplashScreen.preventAutoHideAsync().catch(console.warn);
 
 const { createTouches, holdDelay, repeatInterval } = require('./touches');
-const { counterRows, rowLayout, tileSize, withMonarch, counterCount } = require('./counterRows');
+const { counterRows, rowLayout, tileSize, withMonarch, counterCount, updateBlessing } = require('./counterRows');
 const { initialMonarch, monarchReducer } = require('./monarch');
 
 const { ink, lightBlue, palette, swapColor, pickerGrid } = require('./playerColors');
@@ -35,7 +35,9 @@ const layouts = {
   6: [sides, sides, sides],
 };
 
-const fonts = { CinzelDecorative_400Regular, CinzelDecorative_700Bold, CinzelDecorative_900Black };
+const fonts = {
+  CinzelDecorative_400Regular, CinzelDecorative_700Bold, CinzelDecorative_900Black,
+};
 
 function typeface(family = 'CinzelDecorative_700Bold') {
   return isLoaded(family) ? { fontFamily: family } : { fontWeight: 'bold' };
@@ -125,15 +127,25 @@ function Home({ count, setCount, start, active }) {
 }
 
 const crown = '\u265A\uFE0E';
+const rook = '\u265C\uFE0E';
 const categories = [
   { id: 'poison', name: 'Poison', icon: '\u2620\uFE0E' },
   { id: 'commander', name: 'Commander Damage', icon: '\u265B', opponents: true },
   { id: 'color', name: 'Color' },
   { id: 'monarch', name: 'Monarch', icon: crown },
   { id: 'counter', name: 'Counter', icon: '\u25CF' },
+  { id: 'blessing', name: "City's Blessing", icon: rook },
 ];
 
-function Target({ panel, label, activate, repeat, lifeDelta, disabled, selected, style, children }) {
+function StatusIcon({ icon, fontSize, lineHeight, halo, armed }) {
+  return (
+    <Text allowFontScaling={false} style={[halo && styles.halo,
+      { color: armed ? '#ff2424' : 'black', fontSize },
+      lineHeight != null && { lineHeight, includeFontPadding: false }]}>{icon}</Text>
+  );
+}
+
+function Target({ panel, label, activate, repeat, lifeDelta, disabled, selected, blessing, style, children }) {
   const { player, touches } = panel;
   const [key] = useState(() => Symbol());
   return (
@@ -143,11 +155,12 @@ function Target({ panel, label, activate, repeat, lifeDelta, disabled, selected,
       accessibilityActions={[{ name: 'activate' }]}
       onAccessibilityAction={disabled ? undefined : () => {
         touches.disarmExit();
+        if (!blessing) panel.cancelBlessing?.();
         activate();
       }}
       ref={node => {
         if (node && panel.active) {
-          touches.targets.set(key, { player, node, activate, repeat, lifeDelta, disabled });
+          touches.targets.set(key, { player, node, activate, repeat, lifeDelta, disabled, blessing });
         }
         else touches.targets.delete(key);
       }}
@@ -331,9 +344,11 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
     const selected = counterGroup
       ? Object.keys(counters).some(id => id.startsWith(item.id + ':'))
       : monarch ? panel.isMonarch : !!counters[item.id];
-    const disabled = group ? !!item.opponents && players.length === 1 : !monarch && full && !selected;
+    const blessing = item.id === 'blessing';
+    const disabled = group ? !!item.opponents && players.length === 1 : !monarch && !blessing && full && !selected;
     function activate() {
       if (monarch) panel.monarchAction('toggle');
+      else if (blessing) panel.blessingAction('toggle');
       else if (group) setPicker(item);
       else toggle(item);
     }
@@ -342,9 +357,10 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
         disabled={disabled} activate={activate}
         style={[styles.option, { width: cellWidth, height: cellHeight },
           selected && styles.selected, disabled && { opacity: 0.4 }]}>
-        {item.id === 'color' ? <ColorIcon size={fontSize} /> : (
-          <Text allowFontScaling={false} style={[{ color: monarch ? 'black' : 'white', fontSize },
-            monarch && styles.halo]}>{item.icon}</Text>
+        {item.id === 'color' ? <ColorIcon size={fontSize} /> : monarch || blessing ? (
+          <StatusIcon icon={item.icon} fontSize={fontSize} halo />
+        ) : (
+          <Text allowFontScaling={false} style={{ color: 'white', fontSize }}>{item.icon}</Text>
         )}
         <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
           style={[styles.optionText, typeface(), { fontSize: Math.min(14, cellHeight * 0.23) }]}>
@@ -376,6 +392,8 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
   const [progress] = useState(() => new Animated.Value(0));
   const busy = React.useRef(false);
   const [counters, setCounters] = useState({});
+  const blessingAction = action => setCounters(previous => updateBlessing(previous, action));
+  const cancelBlessing = counters.blessing?.armed ? () => blessingAction('cancel') : undefined;
   const [editing, setEditing] = useState(null);
   const items = Object.values(counters).map(item => {
     if (item.slot == null) return item;
@@ -400,7 +418,7 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
   const choosing = isMonarch && monarch.choosing && !open;
   const monarchAction = (type, recipient) => dispatchMonarch({ type, player, recipient });
   const panel = { player, players, slots, touches, active: !open, ink: players[player].foreground || ink,
-    isMonarch, monarchAction };
+    isMonarch, monarchAction, blessingAction, cancelBlessing };
   const translateY = React.useMemo(() => progress.interpolate({
     inputRange: [0, 1], outputRange: [0, -height],
   }), [progress, height]);
@@ -487,8 +505,14 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
           <Target key={item.id} panel={panel} label="Monarch, choose a recipient" disabled={count === 1}
             activate={() => monarchAction('choose')}
             style={[styles.counter, { width: layout.height, height: layout.height }]}>
-            <Text allowFontScaling={false} style={[panel.ink === '#ffffff' && styles.halo,
-              { color: 'black', fontSize: symbolSize, lineHeight: layout.height, includeFontPadding: false }]}>{crown}</Text>
+            <StatusIcon icon={crown} fontSize={symbolSize} lineHeight={layout.height} halo={panel.ink === '#ffffff'} />
+          </Target>
+        ) : item.id === 'blessing' ? (
+          <Target key={item.id} panel={panel} blessing
+            label={item.armed ? "Remove City's Blessing" : "City's Blessing, tap twice to remove"}
+            activate={() => blessingAction('press')}
+            style={[styles.counter, { width: layout.height, height: layout.height }]}>
+            <StatusIcon icon={rook} fontSize={symbolSize} lineHeight={layout.height} halo={panel.ink === '#ffffff'} armed={item.armed} />
           </Target>
         ) : (
           <CounterTile key={item.id} panel={panel} item={item} size={symbolSize}
@@ -502,7 +526,7 @@ function Panel({ player, players, slots, selectColor, rotate, touches, edges, mo
     <View style={styles.center}
       ref={node => {
         if (node) touches.panels.set(player, {
-          node, player, rotate, open, width, height, busy, settle, closeEditor: edited ? closeEditor : null,
+          node, player, rotate, open, width, height, busy, settle, cancelBlessing, closeEditor: edited ? closeEditor : null,
           page: open ? menuPage : lifePage,
           dismissPicker: choosing ? () => monarchAction('dismiss') : open && picker ? () => setPicker(null) : null,
           slide: value => progress.setValue(value),

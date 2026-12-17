@@ -21,6 +21,25 @@ function seat(touches, player, rotate, open = false) {
   return { panel, point: (x = 0, y = 0) => ({ identifier: player, pageX: left + 50 + x, pageY: 50 + y }) };
 }
 
+test('only another control in the same seat cancels blessing removal', () => {
+  const touches = createTouches();
+  const local = seat(touches, 0, '90deg');
+  const other = seat(touches, 1, '0deg');
+  let cancelled = 0;
+  local.panel.cancelBlessing = () => cancelled++;
+  touches.targets.get(0).blessing = true;
+  for (const { point } of [other, local]) {
+    touches.start(point());
+    touches.end(point());
+  }
+  assert.equal(cancelled, 0);
+  touches.targets.get(0).blessing = false;
+  touches.start(local.point());
+  touches.end(local.point());
+  assert.equal(cancelled, 1);
+  assert.equal(local.panel.taps, 2);
+});
+
 test('opponent buttons include all edges and corners on each rotated page', () => {
   for (const rotate of ['0deg', '180deg', '90deg', '-90deg']) {
     const touches = createTouches();
