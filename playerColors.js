@@ -1,13 +1,14 @@
+const ink = '#101522';
 const palette = [
   { name: 'White', color: '#fff9e9' },
-  { name: 'Green', color: '#78d5a1' },
+  { name: 'Emerald', color: '#095844', foreground: '#ffffff' },
   { name: 'Black', color: '#34343e', foreground: '#ffffff' },
-  { name: 'Red', color: '#ff8177' },
-  { name: 'Blue', color: '#80c6ff' },
-  { name: 'Purple', color: '#bc9aff' },
-  { name: 'Pink', color: '#ffadd8' },
-  { name: 'Orange', color: '#ffae50' },
-  { name: 'Brown', color: '#895638', foreground: '#ffffff' },
+  { name: 'Red', color: '#891e38', foreground: '#ffffff' },
+  { name: 'Blue', color: '#105784', foreground: '#ffffff' },
+  { name: 'Purple', color: '#593382', foreground: '#ffffff' },
+  { name: 'Pink', color: '#df95af' },
+  { name: 'Gold', color: '#cda632' },
+  { name: 'Oak Brown', color: '#533526', foreground: '#ffffff' },
 ];
 
 function initialColors(count) {
@@ -35,4 +36,4 @@ function pickerGrid(width, height, gap) {
   return wide.size > square.size || (wide.size === square.size && width > height) ? wide : square;
 }
 
-module.exports = { palette, initialColors, assignColor, pickerGrid };
+module.exports = { ink, palette, initialColors, assignColor, pickerGrid };

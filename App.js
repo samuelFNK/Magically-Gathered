@@ -1,7 +1,7 @@
-import { useFonts } from 'expo-font';
-import { Exo2_600SemiBold } from '@expo-google-fonts/exo-2/600SemiBold';
-import { Exo2_700Bold } from '@expo-google-fonts/exo-2/700Bold';
-import { Exo2_800ExtraBold } from '@expo-google-fonts/exo-2/800ExtraBold';
+import { isLoaded, useFonts } from 'expo-font';
+import { CinzelDecorative_400Regular } from '@expo-google-fonts/cinzel-decorative/400Regular';
+import { CinzelDecorative_700Bold } from '@expo-google-fonts/cinzel-decorative/700Bold';
+import { CinzelDecorative_900Black } from '@expo-google-fonts/cinzel-decorative/900Black';
 import React, { useState } from 'react';
 import { Animated, AppState, Easing, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ const { createTouches } = require('./touches');
 const { counterRows, rowLayout, tileSize, withMonarch, counterCount } = require('./counterRows');
 const { initialMonarch, monarchReducer } = require('./monarch');
 
-const { palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
+const { ink, palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
 const exitRadius = 24;
 const soloExitTop = 4;
 const dividerWidth = 4;
@@ -32,15 +32,49 @@ const layouts = {
   6: [sides, sides, sides],
 };
 
-function Button({ label, onPress, disabled, style, textStyle, description }) {
+const fonts = { CinzelDecorative_400Regular, CinzelDecorative_700Bold, CinzelDecorative_900Black };
+
+function typeface(family = 'CinzelDecorative_700Bold') {
+  return isLoaded(family) ? { fontFamily: family } : { fontWeight: 'bold' };
+}
+
+function CheckBadge() {
+  return (
+    <View pointerEvents="none" style={styles.check}>
+      <View style={{ width: 5, height: 9, borderRightWidth: 2, borderBottomWidth: 2,
+        borderColor: ink, transform: [{ rotate: '45deg' }], marginBottom: 2 }} />
+    </View>
+  );
+}
+
+function ColorIcon({ size }) {
+  return (
+    <View pointerEvents="none" style={{ width: size, height: size, borderRadius: size / 2,
+      overflow: 'hidden', borderWidth: 1, borderColor: 'white' }}>
+      {[[palette[6], palette[7]], [palette[4], palette[1]]].map(([left, right]) => (
+        <View key={left.name} style={styles.row}>
+          <View style={{ flex: 1, backgroundColor: left.color }} />
+          <View style={{ flex: 1, backgroundColor: right.color }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Button({ label, onPress, disabled, style, textStyle, step }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={description || label}
+      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.button, style, { opacity: disabled ? 0.3 : pressed ? 0.65 : 1 }]}>
-      <Text maxFontSizeMultiplier={1.2} style={[styles.label, textStyle]}>{label}</Text>
+      {step ? (
+        <View pointerEvents="none" style={{ alignItems: 'center', justifyContent: 'center' }}>
+          <View style={styles.stepStroke} />
+          {step > 0 && <View style={[styles.stepStroke, { position: 'absolute', transform: [{ rotate: '90deg' }] }]} />}
+        </View>
+      ) : <Text maxFontSizeMultiplier={1.2} style={[styles.label, typeface(), textStyle]}>{label}</Text>}
     </Pressable>
   );
 }
@@ -48,13 +82,13 @@ function Button({ label, onPress, disabled, style, textStyle, description }) {
 function Home({ count, setCount, start }) {
   return (
     <View style={styles.center}>
-      <Text style={styles.title}>Table Life</Text>
-      <Text style={styles.caption}>PLAYERS</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.title, typeface('CinzelDecorative_900Black')]}>Table Life</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.caption, typeface()]}>PLAYERS</Text>
       <View style={styles.selector}>
-        <Button label="−" description="Fewer players" disabled={count === 1}
+        <Button label="Fewer players" step={-1} disabled={count === 1}
           onPress={() => setCount(n => Math.max(1, n - 1))} />
-        <Text style={styles.count}>{count}</Text>
-        <Button label="+" description="More players" disabled={count === 6}
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.count, typeface()]}>{count}</Text>
+        <Button label="More players" step={1} disabled={count === 6}
           onPress={() => setCount(n => Math.min(6, n + 1))} />
       </View>
       <Button label="Start" style={styles.start} textStyle={styles.startText} onPress={start} />
@@ -66,7 +100,7 @@ const crown = '\u265A\uFE0E';
 const categories = [
   { id: 'poison', name: 'Poison', icon: '\u2620\uFE0E' },
   { id: 'commander', name: 'Commander Damage', icon: '\u265B', opponents: true },
-  { id: 'color', name: 'Color', icon: '◉' },
+  { id: 'color', name: 'Color' },
   { id: 'monarch', name: 'Monarch', icon: crown },
 ];
 
@@ -114,10 +148,12 @@ function Step({ panel, name, delta, size, change, valueScale, boxSize }) {
       style={boxSize ? [styles.counter, { width: boxSize, height: boxSize }] : styles.center}
       label={(delta < 0 ? 'Decrease ' : 'Increase ') + name}>
       <Animated.View pointerEvents="none" style={{
-        width: size, height: size, transform: [{ scale }],
+        width: size * 1.8, height: size * 1.8, transform: [{ scale }],
       }}>
-        <View style={[styles.bar, { backgroundColor: panel.ink, top: '43%', width: '100%', height: '14%' }]} />
-        {delta > 0 && <View style={[styles.bar, { backgroundColor: panel.ink, left: '43%', height: '100%', width: '14%' }]} />}
+        <Text allowFontScaling={false} style={[styles.sign, typeface(), panel.ink === '#ffffff' && styles.halo,
+          { fontSize: size * 1.6, lineHeight: size * 1.8 }]}>
+          {delta > 0 ? '+' : '\u2212'}
+        </Text>
       </Animated.View>
     </Target>
   );
@@ -127,26 +163,28 @@ function PlayerIndicator({ color, size }) {
   return (
     <View pointerEvents="none" style={{
       backgroundColor: color, width: size, height: size, borderRadius: size / 3,
-      borderColor: 'black', borderWidth: 0.75,
+      borderColor: '#b8c5dc', borderWidth: 1,
     }} />
   );
 }
 
 function CounterTile({ panel, item, size, activate, editing, scale }) {
   const identity = panel.players[item.opponent];
-  const foreground = identity ? identity.foreground || ink : 'white';
+  const poison = item.id === 'poison';
   const action = editing ? 'Return to life' : 'Edit';
   return (
     <Target panel={panel} label={action + ', ' + item.name + ', ' + item.value} activate={activate}
-      style={[styles.counter, { width: size, height: size, borderRadius: size / 3,
-        backgroundColor: identity?.color ?? ink, borderColor: 'black', borderWidth: 0.75 }]}>
+      style={[styles.counter, { width: size, height: size, borderRadius: poison ? size / 2 : size / 3,
+        backgroundColor: poison ? '#1b3912' : identity?.color ?? '#fff9e9', borderColor: 'black', borderWidth: 0.75 }]}>
       {!identity && (
-        <Text allowFontScaling={false} style={[styles.skull, { fontSize: size * 0.85, lineHeight: size }]}>
+        <Text allowFontScaling={false} style={[styles.skull,
+          { fontSize: size * 0.85, lineHeight: size }]}>
           {item.icon}
         </Text>
       )}
       <Animated.Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1}
-        style={[styles.life, { color: foreground, width: '96%', fontSize: size * 0.8,
+        style={[styles.life, typeface(), (poison || identity?.foreground === '#ffffff') && styles.halo,
+          { width: '96%', fontSize: size * 0.8,
           includeFontPadding: false }, scale && { transform: [{ scale }] }]}>
         {item.value}
       </Animated.Text>
@@ -181,7 +219,7 @@ function Counter({ panel, item, value, change, width, height, rowHeight = 0, lif
       </View>
       <Animated.Text pointerEvents="none" accessibilityLabel={value + ' life'} onLayout={onLifeLayout}
         adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1}
-        style={[styles.life, { color: panel.ink, fontSize: lifeFontSize, width: '32%',
+        style={[styles.life, typeface(), panel.ink === '#ffffff' && styles.halo, { fontSize: lifeFontSize, width: '32%',
           transform: [{ scale: valueScale }] }]}>{value}</Animated.Text>
     </View>
   );
@@ -202,7 +240,8 @@ function ColorPicker({ panel, title, choices, width, height, grid, onSelected })
   const showTitle = height >= rows * size + (rows + 2) * menuGap + 20;
   return (
     <View style={[styles.center, { width, paddingBottom: menuGap }]}>
-      {showTitle && <Text allowFontScaling={false} style={{ color: panel.ink, fontFamily: 'Exo2_700Bold', lineHeight: 20, marginBottom: menuGap }}>
+      {showTitle && <Text allowFontScaling={false} adjustsFontSizeToFit numberOfLines={1}
+        style={[typeface(), { color: panel.ink, fontSize: 14, lineHeight: 20, marginBottom: menuGap }]}>
         {title}
       </Text>}
       <View style={[styles.grid, { width: columns * size + (columns - 1) * menuGap }]}>
@@ -215,7 +254,7 @@ function ColorPicker({ panel, title, choices, width, height, grid, onSelected })
             style={[styles.option, { width: size, height: size },
               selected && styles.selected, disabled && styles.taken]}>
             <PlayerIndicator color={color} size={size * (grid ? 0.72 : 0.6)} />
-            {selected && <Text allowFontScaling={false} style={styles.check}>✓</Text>}
+            {selected && <CheckBadge />}
           </Target>
         ))}
       </View>
@@ -261,12 +300,15 @@ function Menu({ panel, picker, setPicker, selectColor, counters, toggle, full, w
         disabled={disabled} activate={activate}
         style={[styles.option, { width: cellWidth, height: cellHeight },
           selected && styles.selected, disabled && { opacity: 0.4 }]}>
-        <Text allowFontScaling={false} style={{ color: 'white', fontSize }}>{item.icon}</Text>
+        {item.id === 'color' ? <ColorIcon size={fontSize} /> : (
+          <Text allowFontScaling={false} style={[{ color: monarch ? 'black' : 'white', fontSize },
+            monarch && styles.halo]}>{item.icon}</Text>
+        )}
         <Text numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}
-          style={[styles.optionText, { fontSize: Math.min(14, cellHeight * 0.23) }]}>
+          style={[styles.optionText, typeface(), { fontSize: Math.min(14, cellHeight * 0.23) }]}>
           {item.name}
         </Text>
-        {selected && <Text allowFontScaling={false} style={styles.check}>✓</Text>}
+        {selected && <CheckBadge />}
       </Target>
     );
   }
@@ -399,8 +441,8 @@ function Panel({ player, players, selectColor, rotate, touches, edges, monarch, 
           <Target key={item.id} panel={panel} label="Monarch, choose a recipient" disabled={count === 1}
             activate={() => monarchAction('choose')}
             style={[styles.counter, { width: layout.height, height: layout.height }]}>
-            <Text allowFontScaling={false} style={{ color: panel.ink, fontSize: symbolSize,
-              lineHeight: layout.height, includeFontPadding: false }}>{crown}</Text>
+            <Text allowFontScaling={false} style={[panel.ink === '#ffffff' && styles.halo,
+              { color: 'black', fontSize: symbolSize, lineHeight: layout.height, includeFontPadding: false }]}>{crown}</Text>
           </Target>
         ) : (
           <CounterTile key={item.id} panel={panel} item={item} size={symbolSize}
@@ -522,10 +564,7 @@ function Table({ count, exit, onPlayerReady }) {
             onAccessibilityAction={touches.pressExit}>
             <Animated.View style={[styles.button, styles.exitButton, armed && styles.exitArmed,
               { transform: [{ scale: exitScale }] }]}>
-              <View style={styles.exitIcon}>
-                <View style={[styles.exitStroke, { left: 0, top: 8, width: 20, height: 4 }]} />
-                <View style={[styles.exitStroke, { left: 8, top: 0, width: 4, height: 20 }]} />
-              </View>
+              <Text allowFontScaling={false} style={[styles.exitIcon, typeface('CinzelDecorative_400Regular')]}>x</Text>
             </Animated.View>
           </View>
         </View>
@@ -535,7 +574,7 @@ function Table({ count, exit, onPlayerReady }) {
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({ Exo2_600SemiBold, Exo2_700Bold, Exo2_800ExtraBold });
+  const [fontsLoaded, fontError] = useFonts(fonts);
   const [count, setCount] = useState(4);
   const [screen, setScreen] = useState('home');
   const [menuOpacity] = useState(() => new Animated.Value(1));
@@ -588,18 +627,17 @@ export default function App() {
   );
 }
 
-const ink = '#101522';
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ink },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 44, fontFamily: 'Exo2_800ExtraBold', color: 'white', marginBottom: 48 },
-  caption: { color: '#b8c5dc', fontFamily: 'Exo2_600SemiBold', letterSpacing: 3 },
+  title: { maxWidth: '92%', fontSize: 44, color: 'white', marginBottom: 48 },
+  caption: { color: '#b8c5dc', letterSpacing: 3 },
   selector: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
-  count: { width: 112, textAlign: 'center', color: 'white', fontSize: 64, fontFamily: 'Exo2_600SemiBold' },
+  count: { width: 112, textAlign: 'center', color: 'white', fontSize: 64 },
   button: { minWidth: 48, minHeight: 44, borderRadius: 16, backgroundColor: ink,
     alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#495369' },
-  label: { color: 'white', fontFamily: 'Exo2_700Bold', fontSize: 23 },
-  start: { width: 208, height: 58, backgroundColor: '#95e3bc', marginTop: 16 },
+  label: { color: 'white', fontSize: 23 },
+  start: { width: 208, height: 58, backgroundColor: '#b8c5dc', marginTop: 16 },
   startText: { color: ink, fontSize: 20 },
   row: { flex: 1, flexDirection: 'row' },
   backdrop: { position: 'absolute', overflow: 'hidden' },
@@ -612,20 +650,22 @@ const styles = StyleSheet.create({
   symbolRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: menuGap },
   rowOptions: { flexDirection: 'row', gap: menuGap },
-  skull: { position: 'absolute', color: 'white', opacity: 0.3, includeFontPadding: false },
+  skull: { position: 'absolute', color: 'black', opacity: 0.75, includeFontPadding: false },
   option: { borderRadius: optionRadius, backgroundColor: ink, borderWidth: 2,
     borderColor: '#495369', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   selected: { borderColor: 'white' },
   taken: { backgroundColor: '#727780', borderColor: '#727780', opacity: 0.45 },
-  optionText: { color: 'white', fontFamily: 'Exo2_700Bold' },
-  check: { position: 'absolute', top: 0, right: 2, color: 'white', fontSize: 11 },
-  life: { color: ink, fontFamily: 'Exo2_600SemiBold', textAlign: 'center', fontVariant: ['tabular-nums'] },
+  optionText: { color: 'white' },
+  stepStroke: { width: 18, height: 3, borderRadius: 2, backgroundColor: 'white' },
+  check: { position: 'absolute', top: 1, right: 1, width: 15, height: 15, borderRadius: 8,
+    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' },
+  halo: { textShadowColor: 'white', textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 3 },
+  life: { color: 'black', textAlign: 'center', fontVariant: ['tabular-nums'] },
   actions: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' },
-  bar: { position: 'absolute', backgroundColor: ink, borderRadius: 100 },
+  sign: { color: 'black', textAlign: 'center', includeFontPadding: false },
   exit: { alignItems: 'center', justifyContent: 'center' },
   soloExit: { justifyContent: 'flex-start', paddingTop: soloExitTop },
-  exitIcon: { width: 20, height: 20, transform: [{ rotate: '45deg' }] },
-  exitStroke: { position: 'absolute', borderRadius: 2, backgroundColor: 'white' },
+  exitIcon: { color: 'white', fontSize: 20, includeFontPadding: false, textAlign: 'center' },
   exitButton: { width: exitRadius * 2, height: exitRadius * 2, borderRadius: exitRadius },
   exitArmed: { backgroundColor: '#c62232', borderColor: '#ff8791' },
 });

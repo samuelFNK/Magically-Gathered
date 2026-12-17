@@ -1,6 +1,22 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
+const { ink, palette, initialColors, assignColor, pickerGrid } = require('./playerColors');
+
+test('picker titles have at least 7:1 contrast against player colors', () => {
+  function luminance(hex) {
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+      const channel = parseInt(pair, 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  for (const { name, color, foreground = ink } of palette) {
+    const a = luminance(color);
+    const b = luminance(foreground);
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 7, name + ' contrast is ' + ratio);
+  }
+});
 
 test('menu color grids fit all nine options on compact and tall seats', () => {
   for (const [width, height, expected] of [[250, 150, 5], [390, 180, 5], [340, 360, 3], [760, 920, 3]]) {
@@ -15,7 +31,7 @@ test('menu color grids fit all nine options on compact and tall seats', () => {
 
 test('all table sizes use the nine-color palette with Purple in seat six', () => {
   assert.deepEqual(palette.map(p => p.name),
-    ['White', 'Green', 'Black', 'Red', 'Blue', 'Purple', 'Pink', 'Orange', 'Brown']);
+    ['White', 'Emerald', 'Black', 'Red', 'Blue', 'Purple', 'Pink', 'Gold', 'Oak Brown']);
   assert.equal(new Set(palette.map(p => p.color)).size, 9);
   for (let count = 1; count <= 6; count++) {
     const players = initialColors(count);
@@ -23,7 +39,7 @@ test('all table sizes use the nine-color palette with Purple in seat six', () =>
     for (const identity of players) assert.ok(palette.includes(identity));
   }
   assert.deepEqual(initialColors(6).map(p => p.name),
-    ['White', 'Green', 'Black', 'Red', 'Blue', 'Purple']);
+    ['White', 'Emerald', 'Black', 'Red', 'Blue', 'Purple']);
   for (const identity of palette.slice(6)) {
     assert.equal(assignColor(initialColors(6), 5, identity)[5], identity);
   }
